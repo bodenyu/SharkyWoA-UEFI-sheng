@@ -1128,6 +1128,21 @@ ShengDetectHwTelemetry (OUT SHENG_HW_TELEMETRY *Out)
               UINT64 Bytes = (F - S + 1ULL) * (UINT64)SHARKY_GPT_SECTOR_SIZE;
               if (ShengGptNameEqAscii (E + 56U, "win11")) {
                 Out->Win11Bytes = Bytes;
+                /* macOS reusing a former Windows slot: probe the first 4K for the UniXNU macOS
+                   root manifest ("SHNGROOT"). When present this slot holds macOS, not Windows,
+                   so it is reported as the macOS container, the Windows card is dropped, and
+                   Android's "userdata" stays HyperOS's. */
+                if (S <= BlkIo->Media->LastBlock) {
+                  UINT8 *WinSec = AllocateZeroPool (SHARKY_GPT_SECTOR_SIZE);
+                  if (WinSec != NULL) {
+                    if (!EFI_ERROR (BlkIo->ReadBlocks (BlkIo, BlkIo->Media->MediaId, S, SHARKY_GPT_SECTOR_SIZE, WinSec)) &&
+                        CompareMem (WinSec, "SHNGROOT", 8U) == 0) {
+                      Out->MacOsPartBytes = Bytes;
+                      Out->Win11Bytes = 0ULL;
+                    }
+                    FreePool (WinSec);
+                  }
+                }
               } else if (ShengGptNameEqAscii (E + 56U, "macos")) {
                 /* Dedicated macOS partition (macOS + HyperOS dual boot): ShengUfs prefers it over "userdata". */
                 Out->MacOsPartBytes = Bytes;
